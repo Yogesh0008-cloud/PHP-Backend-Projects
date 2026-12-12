@@ -1,45 +1,29 @@
 # Inventory Management System
-Core PHP + MySQL application for products and stock tracking.
+
+Core PHP + MySQL product and stock tracking application with authentication and role-based record access.
 
 ## Features
-- Create, list, edit and delete products.
-- Stock-in and stock-out recording.
-- Stock quantity update and movement history saved in a database transaction.
-- Prevents stock-out below zero and shows low-stock warnings.
-- PDO prepared statements, HTML escaping and CSRF tokens.
+- Register and log in with securely hashed passwords.
+- New accounts receive the staff role; trusted admins can promote accounts.
+- Staff can create and view only products they created and record stock movements for those products.
+- Admins can view all products and stock movements, and edit or delete products.
+- Product and stock movement rows record their creator.
+- Stock-in/stock-out operations use database transactions and row locking.
+- Low-stock warnings, PDO prepared statements, HTML escaping and CSRF protection.
 
 ## Setup
 1. Import schema.sql into MySQL.
 2. Set DB_HOST, DB_NAME, DB_USER and DB_PASS environment variables.
 3. Enable PHP PDO MySQL and mbstring extensions.
 4. Configure your PHP server document root to this project's public/ folder.
+5. Register your first account, then promote it to admin using a trusted database account:
+   `UPDATE users SET role = 'admin' WHERE email = 'your-email@example.com';`
+6. Log out and log back in so the admin role is refreshed in the session.
 
-This is a learning project; authentication, roles, integration tests and deployment hardening remain future work.
+## Existing database migration
+Back up your database first, then run migration-user-ownership.sql. Existing products and stock movement rows are assigned NULL creator because their original creators cannot be determined. Admins can still view these legacy rows; staff will see only products they create after ownership tracking is enabled.
 
-
-## Authentication
-
-- Register an account and sign in before accessing student/product records.
-- Passwords are stored using PHP password_hash() and checked with password_verify().
-- Login regenerates the session ID; logout clears the session.
-- Import the updated schema.sql to create the users table. For an existing database, run the CREATE TABLE users statement from schema.sql.
-- Registration is open to anyone who can reach the application. This starter has no admin/staff roles, email verification, password reset, rate limiting or MFA; do not expose it publicly with real data until those controls are added.
-
-
-## Roles and permissions
-
-- New registrations receive the staff role automatically.
-- Staff can create and view records; only admins can edit or delete records.
-- To promote an account to admin, first register it, then run this SQL using a trusted database administrator account:
-
-```sql
-UPDATE users SET role = 'admin' WHERE email = 'your-admin-email@example.com';
-```
-
-For an existing database created before this role upgrade, run:
-
-```sql
-ALTER TABLE users ADD COLUMN role ENUM('admin','staff') NOT NULL DEFAULT 'staff';
-```
-
-Log out and log back in after changing a user's role. The current app uses a role shared within each separate project database; it does not yet provide a role-management screen or per-user ownership of records.
+## Notes
+- SKU uniqueness is global across the products table.
+- Admin edit/delete permissions remain server-side enforced.
+- Use fictional data while learning. GitHub Actions performs PHP syntax checks only; it does not test MySQL integration or browser workflows.
