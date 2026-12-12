@@ -11,6 +11,7 @@ $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? ''))) { http_response_code(403); exit('Invalid CSRF token'); }
     $action = $_POST['action'] ?? 'create';
+    if (in_array($action, ['update', 'delete'], true)) require_role('admin');
     if ($action === 'delete') {
         $q = $pdo->prepare('DELETE FROM students WHERE id = ?'); $q->execute([(int)$_POST['id']]);
     } else {
