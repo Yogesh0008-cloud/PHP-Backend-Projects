@@ -1,11 +1,11 @@
-name: PHP syntax check
+name: PHP checks
 on:
   push:
     branches: ["**"]
   pull_request:
     branches: ["**"]
 jobs:
-  lint:
+  lint-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,3 +14,7 @@ jobs:
           php-version: "8.2"
       - name: Lint PHP files
         run: find . -name "*.php" -print0 | xargs -0 -n1 php -l
+      - name: Test student management authentication helpers
+        run: php student-management/tests/auth_helpers_test.php
+      - name: Test inventory management authentication helpers
+        run: php inventory-management/tests/auth_helpers_test.php
