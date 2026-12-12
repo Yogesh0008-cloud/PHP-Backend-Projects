@@ -22,13 +22,13 @@ Core PHP + MySQL CRUD application with authentication and role-based record acce
 ## Existing database migration
 Back up your database first, then run migration-user-ownership.sql. Existing student rows are assigned NULL creator because their original creator cannot be determined. Admins can still view these legacy rows; staff will see only rows created after ownership tracking is enabled.
 
-## Notes
-- Email uniqueness is global across the student table.
-- Admin edit/delete permissions remain server-side enforced.
-- Use fictional data while learning. GitHub Actions performs PHP syntax checks only; it does not test MySQL integration or browser workflows.
-
 ## Search, filters and pagination
 - Search by student name, email or phone.
 - Filter by creation date (From/To).
 - Results show 10 records per page, retaining active filters when navigating.
 - Staff ownership restrictions remain active; admins can search all records.
+
+## Tests
+GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL database integration tests, and HTTP security tests. Run the workflow on your branch and review its result before merging.
+
+For deployment hardening, HTTPS, backups and a post-deployment smoke test, see the repository's [Deployment and Security Checklist](../DEPLOYMENT.md).
