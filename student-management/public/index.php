@@ -1,0 +1,42 @@
+<?php
+declare(strict_types=1);
+session_start();
+require_once __DIR__ . '/../config/database.php';
+if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+function e(string $v): string { return htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
+$pdo = database(); $message = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? ''))) { http_response_code(403); exit('Invalid CSRF token'); }
+    $action = $_POST['action'] ?? 'create';
+    if ($action === 'delete') {
+        $q = $pdo->prepare('DELETE FROM students WHERE id = ?'); $q->execute([(int)$_POST['id']]);
+    } else {
+        $name = trim((string)($_POST['full_name'] ?? ''));
+        $email = trim((string)($_POST['email'] ?? ''));
+        $phone = trim((string)($_POST['phone'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 120 || !filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190 || mb_strlen($phone) > 30) {
+            $message = 'Please enter valid student details.';
+        } elseif ($action === 'update') {
+            $q = $pdo->prepare('UPDATE students SET full_name=?, email=?, phone=? WHERE id=?');
+            $q->execute([$name,$email,$phone ?: null,(int)$_POST['id']]);
+        } else {
+            $q = $pdo->prepare('INSERT INTO students(full_name,email,phone) VALUES(?,?,?)');
+            try { $q->execute([$name,$email,$phone ?: null]); } catch (PDOException $ex) { $message = $ex->getCode()==='23000' ? 'Email already exists.' : 'Database error.'; }
+        }
+    }
+    if ($message === '') { header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit; }
+}
+$edit = null;
+if (isset($_GET['edit'])) { $q=$pdo->prepare('SELECT * FROM students WHERE id=?'); $q->execute([(int)$_GET['edit']]); $edit=$q->fetch() ?: null; }
+$rows=$pdo->query('SELECT * FROM students ORDER BY id DESC')->fetchAll();
+?>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Management</title>
+<style>body{font:16px system-ui;max-width:900px;margin:30px auto;padding:0 16px}input,button{padding:9px;margin:4px}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ddd}button{cursor:pointer}</style>
+<h1>Student Management System</h1><p><?=e($message)?></p>
+<form method="post"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="<?=$edit?'update':'create'?>"><?php if($edit):?><input type="hidden" name="id" value="<?=(int)$edit['id']?>"><?php endif;?>
+<input name="full_name" placeholder="Full name" maxlength="120" required value="<?=e((string)($edit['full_name']??''))?>">
+<input type="email" name="email" placeholder="Email" required value="<?=e((string)($edit['email']??''))?>">
+<input name="phone" placeholder="Phone" maxlength="30" value="<?=e((string)($edit['phone']??''))?>"><button><?= $edit?'Update':'Add student' ?></button></form>
+<table><tr><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr>
+<?php foreach($rows as $r):?><tr><td><?=e($r['full_name'])?></td><td><?=e($r['email'])?></td><td><?=e((string)$r['phone'])?></td><td><a href="?edit=<?=(int)$r['id']?>">Edit</a>
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button>Delete</button></form></td></tr><?php endforeach;?></table>
