@@ -1,4 +1,4 @@
-name: PHP checks
+name: PHP and MySQL checks
 on:
   push:
     branches: ["**"]
@@ -7,14 +7,45 @@ on:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.2"
+          extensions: pdo_mysql, mbstring
       - name: Lint PHP files
         run: find . -name "*.php" -print0 | xargs -0 -n1 php -l
-      - name: Test student management authentication helpers
-        run: php student-management/tests/auth_helpers_test.php
-      - name: Test inventory management authentication helpers
-        run: php inventory-management/tests/auth_helpers_test.php
+      - name: Test authentication helpers
+        run: |
+          php student-management/tests/auth_helpers_test.php
+          php inventory-management/tests/auth_helpers_test.php
+      - name: Create test databases from project schemas
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot < student-management/schema.sql
+          mysql -h 127.0.0.1 -uroot -proot < inventory-management/schema.sql
+      - name: Test student management database operations
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: student_management
+          DB_USER: root
+          DB_PASS: root
+        run: php student-management/tests/database_integration_test.php
+      - name: Test inventory management database operations
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: inventory_management
+          DB_USER: root
+          DB_PASS: root
+        run: php inventory-management/tests/database_integration_test.php
