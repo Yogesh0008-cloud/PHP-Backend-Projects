@@ -45,7 +45,7 @@ suffix="$(php -r 'echo bin2hex(random_bytes(5));')"
 email="http-test-${suffix}@example.test"
 password="TestPass123!"
 
-register_status="$(curl -sS -o "${TMP_DIR}/register.html" -w '%{http_code}' -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" -L -X POST "${BASE_URL}/index.php" --data-urlencode "csrf=${csrf}" --data-urlencode 'auth_action=register' --data-urlencode "email=${email}" --data-urlencode "password=${password}")"
+register_status="$(curl -sS -o "${TMP_DIR}/register.html" -w '%{http_code}' -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" -L "${BASE_URL}/index.php" --data-urlencode "csrf=${csrf}" --data-urlencode 'auth_action=register' --data-urlencode "email=${email}" --data-urlencode "password=${password}")"
 expect_status 200 "${register_status}" "Staff registration"
 grep -q 'Signed in as' "${TMP_DIR}/register.html" || fail "Registration did not create an authenticated session."
 
