@@ -35,10 +35,16 @@ Use this checklist before exposing either application to the public internet.
 - Apply each app's `migration-password-reset.sql` to existing databases; fresh installs use the updated `schema.sql`.
 - Test delivery, expiry, one-time use, and invalid-token handling before launch. If mail is not configured, requests still return a generic message but no email will be delivered.
 
-## 6. Automated checks
+## 6. Email verification setup
+- Back up existing databases, then apply each app's `migration-email-verification.sql`. Existing accounts are marked verified to preserve access; new registrations must verify before login.
+- Fresh installations use the updated `schema.sql` files.
+- Configure `APP_BASE_URL` to each app's HTTPS `public/` URL and configure `RESET_FROM_EMAIL` plus the hosting provider's PHP mail transport/SMTP relay. The same settings are used by password reset and verification emails.
+- Test registration, blocked login before verification, successful verification, expired/used links, and resend throttling. If email is not configured, new users cannot complete verification.
+
+## 7. Automated checks
 GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL integration tests, and HTTP security checks for both applications. A successful workflow is useful evidence, but it does not replace manual deployment testing or a security review.
 
-## 7. Smoke test after deployment
+## 8. Smoke test after deployment
 1. Open the application over HTTPS.
 2. Register a staff account and verify that it receives only the staff role.
 3. Sign in and verify that the dashboard loads.
