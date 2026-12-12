@@ -26,3 +26,9 @@ Back up your database first, then run migration-user-ownership.sql. Existing stu
 - Email uniqueness is global across the student table.
 - Admin edit/delete permissions remain server-side enforced.
 - Use fictional data while learning. GitHub Actions performs PHP syntax checks only; it does not test MySQL integration or browser workflows.
+
+## Search, filters and pagination
+- Search by student name, email or phone.
+- Filter by creation date (From/To).
+- Results show 10 records per page, retaining active filters when navigating.
+- Staff ownership restrictions remain active; admins can search all records.
