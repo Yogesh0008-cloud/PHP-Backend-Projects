@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
  password_hash VARCHAR(255) NOT NULL,
  role ENUM('admin','staff') NOT NULL DEFAULT 'staff',
  email_verified_at DATETIME NULL,
+ two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0,
+ two_factor_secret TEXT NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -53,4 +55,12 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
  INDEX idx_email_verification_limit (email, requested_ip, created_at),
  INDEX idx_email_verification_user (user_id, used_at),
  CONSTRAINT fk_email_verification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS two_factor_attempts (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NOT NULL,
+ ip_address VARCHAR(45) NOT NULL,
+ attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_two_factor_attempts_lookup (user_id, ip_address, attempted_at),
+ CONSTRAINT fk_two_factor_attempts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
