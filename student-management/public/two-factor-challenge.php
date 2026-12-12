@@ -16,7 +16,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['user_id'] = (int)$user['id'];
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['user_role'] = $user['role'];
-        unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_at']);
+        unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_at'], $_SESSION['pending_2fa_attempts']);
+        header('Location: index.php', true, 303); exit;
+    }
+    $_SESSION['pending_2fa_attempts'] = (int)($_SESSION['pending_2fa_attempts'] ?? 0) + 1;
+    if ($_SESSION['pending_2fa_attempts'] >= 5) {
+        unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_at'], $_SESSION['pending_2fa_attempts']);
         header('Location: index.php', true, 303); exit;
     }
     $error = 'Invalid authenticator code. Please try again.';
