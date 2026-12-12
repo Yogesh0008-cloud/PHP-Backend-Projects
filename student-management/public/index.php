@@ -37,12 +37,23 @@ if (isset($_GET['edit'])) {
     if (!$isAdmin) { http_response_code(403); exit('Only administrators can edit student records.'); }
     $q=$pdo->prepare('SELECT * FROM students WHERE id=?'); $q->execute([(int)$_GET['edit']]); $edit=$q->fetch() ?: null;
 }
-if ($isAdmin) {
-    $rows=$pdo->query('SELECT s.*, u.email AS creator_email FROM students s LEFT JOIN users u ON u.id=s.created_by ORDER BY s.id DESC')->fetchAll();
-} else {
-    $q=$pdo->prepare('SELECT s.*, u.email AS creator_email FROM students s LEFT JOIN users u ON u.id=s.created_by WHERE s.created_by=? ORDER BY s.id DESC');
-    $q->execute([$userId]); $rows=$q->fetchAll();
-}
+$search = trim((string)($_GET['q'] ?? ''));
+$from = (string)($_GET['from'] ?? '');
+$to = (string)($_GET['to'] ?? '');
+$page = max(1, (int)($_GET['page'] ?? 1));
+$perPage = 10;
+$validDate = static fn(string $date): bool => $date === '' || (bool)preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $date);
+if (!$validDate($from) || !$validDate($to) || ($from !== '' && $to !== '' && $from > $to)) { http_response_code(400); exit('Invalid date range.'); }
+$where = []; $params = [];
+if (!$isAdmin) { $where[] = 's.created_by = ?'; $params[] = $userId; }
+if ($search !== '') { $where[] = '(s.full_name LIKE ? OR s.email LIKE ? OR s.phone LIKE ?)'; $term = '%'.$search.'%'; array_push($params,$term,$term,$term); }
+if ($from !== '') { $where[] = 's.created_at >= ?'; $params[] = $from.' 00:00:00'; }
+if ($to !== '') { $where[] = 's.created_at < DATE_ADD(?, INTERVAL 1 DAY)'; $params[] = $to; }
+$filterSql = $where ? ' WHERE '.implode(' AND ',$where) : '';
+$count = $pdo->prepare('SELECT COUNT(*) FROM students s'.$filterSql); $count->execute($params); $totalRows = (int)$count->fetchColumn();
+$totalPages = max(1,(int)ceil($totalRows/$perPage)); $page = min($page,$totalPages);
+$sql = 'SELECT s.*,u.email AS creator_email FROM students s LEFT JOIN users u ON u.id=s.created_by'.$filterSql.' ORDER BY s.id DESC LIMIT '.$perPage.' OFFSET '.(($page-1)*$perPage);
+$q=$pdo->prepare($sql); $q->execute($params); $rows=$q->fetchAll();
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Management</title>
 <style>body{font:16px system-ui;max-width:1000px;margin:30px auto;padding:0 16px}input,button{padding:9px;margin:4px}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ddd}button{cursor:pointer}</style>
@@ -52,6 +63,8 @@ if ($isAdmin) {
 <input name="full_name" placeholder="Full name" maxlength="120" required value="<?=e((string)($edit['full_name']??''))?>">
 <input type="email" name="email" placeholder="Email" required value="<?=e((string)($edit['email']??''))?>">
 <input name="phone" placeholder="Phone" maxlength="30" value="<?=e((string)($edit['phone']??''))?>"><button><?= $edit?'Update':'Add student' ?></button></form>
-<table><tr><th>Name</th><th>Email</th><th>Phone</th><th>Created by</th><?php if($isAdmin):?><th>Actions</th><?php endif;?></tr>
+<form method="get" style="margin:18px 0"><input name="q" placeholder="Search name, email or phone" value="<?=e($search)?>"><label>From <input type="date" name="from" value="<?=e($from)?>"></label><label>To <input type="date" name="to" value="<?=e($to)?>"></label><button>Filter</button> <a href="<?=e($_SERVER['PHP_SELF'])?>">Clear</a></form><p>Showing <?=count($rows)?> of <?=$totalRows?> students · Page <?=$page?> of <?=$totalPages?></p><table><tr><th>Name</th><th>Email</th><th>Phone</th><th>Created by</th><?php if($isAdmin):?><th>Actions</th><?php endif;?></tr>
 <?php foreach($rows as $r):?><tr><td><?=e($r['full_name'])?></td><td><?=e($r['email'])?></td><td><?=e((string)$r['phone'])?></td><td><?=e((string)($r['creator_email'] ?? 'Legacy record'))?></td><?php if($isAdmin):?><td><a href="?edit=<?=(int)$r['id']?>">Edit</a>
 <form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button>Delete</button></form></td><?php endif;?></tr><?php endforeach;?></table>
+
+<nav style="margin:16px 0"><?php if($page>1):?><a href="?<?=e(http_build_query(array_merge($_GET,['page'=>$page-1])))?>">Previous</a><?php endif;?> <?php if($page<$totalPages):?><a href="?<?=e(http_build_query(array_merge($_GET,['page'=>$page+1])))?>">Next</a><?php endif;?></nav>

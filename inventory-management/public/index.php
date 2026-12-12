@@ -36,13 +36,25 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   header('Location: '.$_SERVER['PHP_SELF'],true,303);exit;
  } catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();$message=$ex instanceof InvalidArgumentException?$ex->getMessage():'Database operation failed.';}
 }
-if ($isAdmin) {
- $products=$pdo->query('SELECT p.*,u.email AS creator_email FROM products p LEFT JOIN users u ON u.id=p.created_by ORDER BY p.id DESC')->fetchAll();
- $movements=$pdo->query('SELECT sm.*,p.sku,p.product_name,u.email AS creator_email FROM stock_movements sm JOIN products p ON p.id=sm.product_id LEFT JOIN users u ON u.id=sm.created_by ORDER BY sm.id DESC LIMIT 20')->fetchAll();
-} else {
- $q=$pdo->prepare('SELECT p.*,u.email AS creator_email FROM products p LEFT JOIN users u ON u.id=p.created_by WHERE p.created_by=? ORDER BY p.id DESC');$q->execute([$userId]);$products=$q->fetchAll();
- $q=$pdo->prepare('SELECT sm.*,p.sku,p.product_name,u.email AS creator_email FROM stock_movements sm JOIN products p ON p.id=sm.product_id LEFT JOIN users u ON u.id=sm.created_by WHERE p.created_by=? ORDER BY sm.id DESC LIMIT 20');$q->execute([$userId]);$movements=$q->fetchAll();
-}
+$search=trim((string)($_GET['q']??'')); $from=(string)($_GET['from']??''); $to=(string)($_GET['to']??'');
+$page=max(1,(int)($_GET['page']??1)); $perPage=10;
+$validDate=static fn(string $date):bool=>$date===''||(bool)preg_match('/^\\d{4}-\\d{2}-\\d{2}$/',$date);
+if(!$validDate($from)||!$validDate($to)||($from!==''&&$to!==''&&$from>$to)){http_response_code(400);exit('Invalid date range.');}
+$where=[];$params=[]; if(!$isAdmin){$where[]='p.created_by=?';$params[]=$userId;}
+if($search!==''){$where[]='(p.sku LIKE ? OR p.product_name LIKE ?)';$term='%'.$search.'%';array_push($params,$term,$term);}
+if($from!==''){$where[]='p.created_at>=?';$params[]=$from.' 00:00:00';}
+if($to!==''){$where[]='p.created_at<DATE_ADD(?, INTERVAL 1 DAY)';$params[]=$to;}
+$filterSql=$where?' WHERE '.implode(' AND ',$where):'';
+$count=$pdo->prepare('SELECT COUNT(*) FROM products p'.$filterSql);$count->execute($params);$totalRows=(int)$count->fetchColumn();
+$totalPages=max(1,(int)ceil($totalRows/$perPage));$page=min($page,$totalPages);
+$sql='SELECT p.*,u.email AS creator_email FROM products p LEFT JOIN users u ON u.id=p.created_by'.$filterSql.' ORDER BY p.id DESC LIMIT '.$perPage.' OFFSET '.(($page-1)*$perPage);
+$q=$pdo->prepare($sql);$q->execute($params);$products=$q->fetchAll();
+$moveWhere=[];$moveParams=[];if(!$isAdmin){$moveWhere[]='p.created_by=?';$moveParams[]=$userId;}
+if($from!==''){$moveWhere[]='sm.created_at>=?';$moveParams[]=$from.' 00:00:00';}
+if($to!==''){$moveWhere[]='sm.created_at<DATE_ADD(?, INTERVAL 1 DAY)';$moveParams[]=$to;}
+$moveSql=$moveWhere?' WHERE '.implode(' AND ',$moveWhere):'';
+$q=$pdo->prepare('SELECT sm.*,p.sku,p.product_name,u.email AS creator_email FROM stock_movements sm JOIN products p ON p.id=sm.product_id LEFT JOIN users u ON u.id=sm.created_by'.$moveSql.' ORDER BY sm.id DESC LIMIT 20');
+$q->execute($moveParams);$movements=$q->fetchAll();
 $edit=null;
 if(isset($_GET['edit'])){if(!$isAdmin){http_response_code(403);exit('Only administrators can edit products.');}$q=$pdo->prepare('SELECT * FROM products WHERE id=?');$q->execute([(int)$_GET['edit']]);$edit=$q->fetch()?:null;}
 ?>
@@ -52,5 +64,5 @@ if(isset($_GET['edit'])){if(!$isAdmin){http_response_code(403);exit('Only admini
 <section><h2><?= $edit?'Edit product':'Add product' ?></h2><form method="post"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="<?=$edit?'update':'create'?>"><?php if($edit):?><input type="hidden" name="id" value="<?=(int)$edit['id']?>"><?php endif;?>
 <input name="sku" placeholder="SKU" required value="<?=e((string)($edit['sku']??''))?>"><input name="product_name" placeholder="Product name" required value="<?=e((string)($edit['product_name']??''))?>"><input type="number" step=".01" min="0" name="unit_price" placeholder="Unit price" required value="<?=e((string)($edit['unit_price']??''))?>"><input type="number" min="0" name="reorder_level" value="<?=e((string)($edit['reorder_level']??5))?>"><button>Save product</button></form></section>
 <section><h2>Stock movement</h2><form method="post"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="stock"><select name="product_id" required><?php foreach($products as $p):?><option value="<?=(int)$p['id']?>"><?=e($p['sku'].' - '.$p['product_name'])?></option><?php endforeach;?></select><select name="movement_type"><option value="IN">Stock in</option><option value="OUT">Stock out</option></select><input type="number" min="1" max="1000000" name="quantity" required><input name="note" maxlength="255" placeholder="Note"><button>Record movement</button></form></section>
-<section><h2>Products</h2><table><tr><th>SKU</th><th>Name</th><th>Quantity</th><th>Reorder level</th><th>Price</th><th>Created by</th><?php if($isAdmin):?><th>Actions</th><?php endif;?></tr><?php foreach($products as $p):?><tr><td><?=e($p['sku'])?></td><td><?=e($p['product_name'])?></td><td class="<?=((int)$p['quantity']<=(int)$p['reorder_level'])?'low':''?>"><?=(int)$p['quantity']?></td><td><?=(int)$p['reorder_level']?></td><td><?=e((string)$p['unit_price'])?></td><td><?=e((string)($p['creator_email']??'Legacy record'))?></td><?php if($isAdmin):?><td><a href="?edit=<?=(int)$p['id']?>">Edit</a><form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><button>Delete</button></form></td><?php endif;?></tr><?php endforeach;?></table></section>
+<section><h2>Products</h2><form method="get" style="margin:12px 0"><input name="q" placeholder="Search SKU or product name" value="<?=e($search)?>"><label>From <input type="date" name="from" value="<?=e($from)?>"></label><label>To <input type="date" name="to" value="<?=e($to)?>"></label><button>Filter</button> <a href="<?=e($_SERVER['PHP_SELF'])?>">Clear</a></form><p>Showing <?=count($products)?> of <?=$totalRows?> products · Page <?=$page?> of <?=$totalPages?></p><table><tr><th>SKU</th><th>Name</th><th>Quantity</th><th>Reorder level</th><th>Price</th><th>Created by</th><?php if($isAdmin):?><th>Actions</th><?php endif;?></tr><?php foreach($products as $p):?><tr><td><?=e($p['sku'])?></td><td><?=e($p['product_name'])?></td><td class="<?=((int)$p['quantity']<=(int)$p['reorder_level'])?'low':''?>"><?=(int)$p['quantity']?></td><td><?=(int)$p['reorder_level']?></td><td><?=e((string)$p['unit_price'])?></td><td><?=e((string)($p['creator_email']??'Legacy record'))?></td><?php if($isAdmin):?><td><a href="?edit=<?=(int)$p['id']?>">Edit</a><form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><button>Delete</button></form></td><?php endif;?></tr><?php endforeach;?></table><nav style="margin:16px 0"><?php if($page>1):?><a href="?<?=e(http_build_query(array_merge($_GET,['page'=>$page-1])))?>">Previous</a><?php endif;?> <?php if($page<$totalPages):?><a href="?<?=e(http_build_query(array_merge($_GET,['page'=>$page+1])))?>">Next</a><?php endif;?></nav></section>
 <section><h2>Recent stock movements</h2><table><tr><th>Date</th><th>SKU</th><th>Product</th><th>Type</th><th>Qty</th><th>Note</th><th>Recorded by</th></tr><?php foreach($movements as $m):?><tr><td><?=e($m['created_at'])?></td><td><?=e($m['sku'])?></td><td><?=e($m['product_name'])?></td><td><?=e($m['movement_type'])?></td><td><?=(int)$m['quantity']?></td><td><?=e((string)$m['note'])?></td><td><?=e((string)($m['creator_email']??'Legacy record'))?></td></tr><?php endforeach;?></table></section>

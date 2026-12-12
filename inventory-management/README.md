@@ -27,3 +27,9 @@ Back up your database first, then run migration-user-ownership.sql. Existing pro
 - SKU uniqueness is global across the products table.
 - Admin edit/delete permissions remain server-side enforced.
 - Use fictional data while learning. GitHub Actions performs PHP syntax checks only; it does not test MySQL integration or browser workflows.
+
+## Search, filters and pagination
+- Search products by SKU or product name.
+- Filter products and recent stock movements by creation date (From/To).
+- Product results show 10 records per page, retaining active filters when navigating.
+- Staff ownership restrictions remain active; admins can search all products.
