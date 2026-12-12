@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+require_once __DIR__ . '/email_verification.php';
 function auth_e(string $v): string { return htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function require_role(string $role): void {
     if (($_SESSION['user_role'] ?? 'staff') !== $role) {
@@ -25,11 +26,9 @@ function require_login(PDO $pdo): void {
             try {
                 $q = $pdo->prepare("INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'staff')");
                 $q->execute([$email, $hash]);
-                session_regenerate_id(true);
-                $_SESSION['user_id'] = (int)$pdo->lastInsertId();
-                $_SESSION['user_email'] = $email;
-                $_SESSION['user_role'] = 'staff';
-                header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit;
+                $newUserId = (int)$pdo->lastInsertId();
+                email_verification_send($pdo, $newUserId, $email, (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+                $error = 'Account created. Check your email for a verification link before signing in.';
             } catch (PDOException $e) {
                 $error = $e->getCode() === '23000' ? 'An account with this email already exists.' : 'Registration failed. Check the users table migration.';
             }
@@ -41,9 +40,12 @@ function require_login(PDO $pdo): void {
             if ((int)$limit->fetchColumn() >= 5) {
                 $error = 'Too many failed login attempts. Please try again after 15 minutes.';
             } else {
-                $q = $pdo->prepare('SELECT id, email, password_hash, role FROM users WHERE email = ?');
+                $q = $pdo->prepare('SELECT id, email, password_hash, role, email_verified_at FROM users WHERE email = ?');
                 $q->execute([$email]); $user = $q->fetch();
                 if ($user && password_verify($password, $user['password_hash'])) {
+                    if ($user['email_verified_at'] === null) {
+                        $error = 'Please verify your email address before signing in. Use the resend verification link if needed.';
+                    } else {
                     $clear = $pdo->prepare('DELETE FROM login_attempts WHERE email = ? AND ip_address = ?');
                     $clear->execute([$email, $ip]);
                     session_regenerate_id(true);
@@ -51,10 +53,12 @@ function require_login(PDO $pdo): void {
                     $_SESSION['user_email'] = $user['email'];
                     $_SESSION['user_role'] = $user['role'];
                     header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit;
+                    }
+                } else {
+                    $record = $pdo->prepare('INSERT INTO login_attempts (email, ip_address) VALUES (?, ?)');
+                    $record->execute([$email, $ip]);
+                    $error = 'Incorrect email or password.';
                 }
-                $record = $pdo->prepare('INSERT INTO login_attempts (email, ip_address) VALUES (?, ?)');
-                $record->execute([$email, $ip]);
-                $error = 'Incorrect email or password.';
             }
         }
     }
@@ -71,7 +75,7 @@ function require_login(PDO $pdo): void {
         header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit;
     }
     if (empty($_SESSION['user_id'])) {
-        echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Account access</title><style>body{font:16px system-ui;max-width:440px;margin:60px auto;padding:0 16px}input,button{display:block;width:100%;box-sizing:border-box;padding:11px;margin:10px 0}section{border:1px solid #ddd;border-radius:10px;padding:20px}.error{color:#a11}</style><h1>Project account</h1><p class="error">'.auth_e($error).'</p><section><h2>Login</h2><form method="post"><input type="hidden" name="csrf" value="'.auth_e($_SESSION['csrf']).'"><input type="hidden" name="auth_action" value="login"><input type="email" name="email" placeholder="Email" required><input type="password" name="password" minlength="8" maxlength="200" placeholder="Password" required><button>Login</button></form><h2>Create staff account</h2><form method="post"><input type="hidden" name="csrf" value="'.auth_e($_SESSION['csrf']).'"><input type="hidden" name="auth_action" value="register"><input type="email" name="email" placeholder="Email" required><input type="password" name="password" minlength="8" maxlength="200" placeholder="Password (8+ characters)" required><button>Register as staff</button></form><p><a href="password-reset.php">Forgot your password?</a></p></section></html>';
+        echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Account access</title><style>body{font:16px system-ui;max-width:440px;margin:60px auto;padding:0 16px}input,button{display:block;width:100%;box-sizing:border-box;padding:11px;margin:10px 0}section{border:1px solid #ddd;border-radius:10px;padding:20px}.error{color:#a11}</style><h1>Project account</h1><p class="error">'.auth_e($error).'</p><section><h2>Login</h2><form method="post"><input type="hidden" name="csrf" value="'.auth_e($_SESSION['csrf']).'"><input type="hidden" name="auth_action" value="login"><input type="email" name="email" placeholder="Email" required><input type="password" name="password" minlength="8" maxlength="200" placeholder="Password" required><button>Login</button></form><h2>Create staff account</h2><form method="post"><input type="hidden" name="csrf" value="'.auth_e($_SESSION['csrf']).'"><input type="hidden" name="auth_action" value="register"><input type="email" name="email" placeholder="Email" required><input type="password" name="password" minlength="8" maxlength="200" placeholder="Password (8+ characters)" required><button>Register as staff</button></form><p><a href="password-reset.php">Forgot your password?</a> | <a href="resend-verification.php">Resend verification email</a></p></section></html>';
         exit;
     }
     echo '<p>Signed in as '.auth_e((string)$_SESSION['user_email']).' ('.auth_e((string)$_SESSION['user_role']).')';
