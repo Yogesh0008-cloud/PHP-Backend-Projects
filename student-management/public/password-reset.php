@@ -3,6 +3,7 @@ declare(strict_types=1);
 session_start();
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/password_reset.php';
+require_once __DIR__ . '/../config/account_notifications.php';
 $pdo = database();
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 $error = '';
@@ -22,11 +23,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $confirm = (string)($_POST['confirm_password'] ?? '');
         if ($password !== $confirm) {
             $error = 'The passwords do not match.';
-        } elseif (!password_reset_consume($pdo, $token, $password)) {
-            $error = 'This reset link is invalid, expired, or already used. Request a new link.';
         } else {
-            $message = 'Your password has been changed. You can now return to the login page.';
-            $token = '';
+            $owner = $pdo->prepare('SELECT user_id FROM password_reset_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW() LIMIT 1');
+            $owner->execute([hash('sha256', $token)]);
+            $resetUserId = (int)($owner->fetchColumn() ?: 0);
+            if (!password_reset_consume($pdo, $token, $password)) {
+                $error = 'This reset link is invalid, expired, or already used. Request a new link.';
+            } else {
+                account_notification_send($pdo, $resetUserId, 'password_changed', 'Your password was changed using an email reset link.');
+                $message = 'Your password has been changed. You can now return to the login page.';
+                $token = '';
+            }
         }
     }
 }

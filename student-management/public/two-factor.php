@@ -4,6 +4,7 @@ session_start();
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/two_factor.php';
+require_once __DIR__ . '/../config/account_notifications.php';
 $pdo = database();
 require_login($pdo);
 $userId = (int)$_SESSION['user_id'];
@@ -28,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $save->execute([$encrypted, $userId]);
             unset($_SESSION['two_factor_setup_secret']);
             $user['two_factor_enabled'] = 1;
+            account_notification_send($pdo, $userId, 'two_factor_enabled', 'Authenticator-based two-factor authentication was enabled.');
             $notice = 'Two-factor authentication is now enabled.';
         } else $error = 'Invalid code. Check your authenticator app and try again.';
     } elseif ($action === 'disable' && (int)$user['two_factor_enabled']) {
@@ -36,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($stored && password_verify((string)($_POST['password'] ?? ''), $stored['password_hash']) && totp_verify(totp_decrypt_secret($stored['two_factor_secret']), (string)($_POST['code'] ?? ''))) {
             $pdo->prepare('UPDATE users SET two_factor_secret = NULL, two_factor_enabled = 0 WHERE id = ?')->execute([$userId]);
             $user['two_factor_enabled'] = 0;
+            account_notification_send($pdo, $userId, 'two_factor_disabled', 'Authenticator-based two-factor authentication was disabled.');
             $notice = 'Two-factor authentication has been disabled.';
         } else $error = 'Password or authenticator code is incorrect.';
     }

@@ -3,6 +3,7 @@ declare(strict_types=1);
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 require_once __DIR__ . '/email_verification.php';
+require_once __DIR__ . '/account_notifications.php';
 require_once __DIR__ . '/two_factor.php';
 function auth_e(string $v): string { return htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function require_role(string $role): void {
@@ -58,6 +59,7 @@ function require_login(PDO $pdo): void {
                     $_SESSION['user_id'] = (int)$user['id'];
                     $_SESSION['user_email'] = $user['email'];
                     $_SESSION['user_role'] = $user['role'];
+                    account_notification_send($pdo, (int)$user['id'], 'new_login', 'Source IP: ' . (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
                     header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit;
                     }
                 } else {
