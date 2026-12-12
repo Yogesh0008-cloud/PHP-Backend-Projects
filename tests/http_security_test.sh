@@ -49,6 +49,11 @@ register_status="$(curl -sS -o "${TMP_DIR}/register.html" -w '%{http_code}' -c "
 expect_status 200 "${register_status}" "Staff registration"
 grep -q 'Check your email for a verification link' "${TMP_DIR}/register.html" || fail "Registration did not ask the user to verify their email."
 
+unverified_csrf="$(get_csrf "$(cat "${TMP_DIR}/register.html")")"
+unverified_status="$(curl -sS -o "${TMP_DIR}/unverified-login.html" -w '%{http_code}' -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" "${BASE_URL}/index.php" --data-urlencode "csrf=${unverified_csrf}" --data-urlencode 'auth_action=login' --data-urlencode "email=${email}" --data-urlencode "password=${password}")"
+expect_status 200 "${unverified_status}" "Unverified account login response"
+grep -q 'Please verify your email address' "${TMP_DIR}/unverified-login.html" || fail "Unverified account was not blocked from login."
+
 # CI has no real mail transport. Mark this test account verified directly so
 # the remaining protected-route checks can exercise an authenticated session.
 php -r '
