@@ -35,6 +35,8 @@ jobs:
           php inventory-management/tests/email_verification_test.php
           php student-management/tests/two_factor_test.php
           php inventory-management/tests/two_factor_test.php
+          php student-management/tests/account_notifications_test.php
+          php inventory-management/tests/account_notifications_test.php
       - name: Create test databases from project schemas
         run: |
           mysql -h 127.0.0.1 -uroot -proot < student-management/schema.sql
