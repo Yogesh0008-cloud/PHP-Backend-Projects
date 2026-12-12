@@ -29,10 +29,16 @@ Use this checklist before exposing either application to the public internet.
 - Review access logs and database backups as sensitive information.
 - Do not treat this learning project as a compliance-certified or independently penetration-tested system.
 
-## 5. Automated checks
+## 5. Password reset email configuration
+- Set `APP_BASE_URL` separately for each app to the HTTPS URL of its `public/` directory (the folder containing `password-reset.php`). Do not derive reset links from an incoming Host header.
+- Set `RESET_FROM_EMAIL` to a verified sender address and configure the hosting provider's PHP mail transport or SMTP relay.
+- Apply each app's `migration-password-reset.sql` to existing databases; fresh installs use the updated `schema.sql`.
+- Test delivery, expiry, one-time use, and invalid-token handling before launch. If mail is not configured, requests still return a generic message but no email will be delivered.
+
+## 6. Automated checks
 GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL integration tests, and HTTP security checks for both applications. A successful workflow is useful evidence, but it does not replace manual deployment testing or a security review.
 
-## 6. Smoke test after deployment
+## 7. Smoke test after deployment
 1. Open the application over HTTPS.
 2. Register a staff account and verify that it receives only the staff role.
 3. Sign in and verify that the dashboard loads.
