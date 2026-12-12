@@ -15,3 +15,12 @@ Core PHP + MySQL application for products and stock tracking.
 4. Configure your PHP server document root to this project's public/ folder.
 
 This is a learning project; authentication, roles, integration tests and deployment hardening remain future work.
+
+
+## Authentication
+
+- Register an account and sign in before accessing student/product records.
+- Passwords are stored using PHP password_hash() and checked with password_verify().
+- Login regenerates the session ID; logout clears the session.
+- Import the updated schema.sql to create the users table. For an existing database, run the CREATE TABLE users statement from schema.sql.
+- Registration is open to anyone who can reach the application. This starter has no admin/staff roles, email verification, password reset, rate limiting or MFA; do not expose it publicly with real data until those controls are added.
