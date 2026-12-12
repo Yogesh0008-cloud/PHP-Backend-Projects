@@ -28,6 +28,14 @@ Back up your database first, then run migration-user-ownership.sql. Existing stu
 - Results show 10 records per page, retaining active filters when navigating.
 - Staff ownership restrictions remain active; admins can search all records.
 
+## Two-factor authentication (2FA)
+- Users can enable an authenticator app from `public/two-factor.php` after signing in.
+- Uses time-based one-time passwords (TOTP, RFC 6238), compatible with common authenticator apps.
+- Authenticator secrets are encrypted at rest with AES-256-GCM. Set `TWO_FACTOR_ENCRYPTION_KEY` to a base64-encoded 32-byte key generated with `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'`.
+- Apply `migration-two-factor-auth.sql` to an existing database after taking a backup; fresh installs use the updated `schema.sql`.
+- Login requires the authenticator code when 2FA is enabled. The challenge expires after five minutes and allows up to five attempts.
+- Keep the encryption key backed up securely. Losing it prevents decryption of enrolled authenticator secrets; users will need an administrator-assisted recovery process.
+
 ## Email verification
 - New registrations create staff accounts that cannot sign in until their email address is verified.
 - Verification links use random tokens; only SHA-256 token hashes are stored. Links expire after 24 hours and are single-use.

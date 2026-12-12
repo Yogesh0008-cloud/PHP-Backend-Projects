@@ -41,10 +41,17 @@ Use this checklist before exposing either application to the public internet.
 - Configure `APP_BASE_URL` to each app's HTTPS `public/` URL and configure `RESET_FROM_EMAIL` plus the hosting provider's PHP mail transport/SMTP relay. The same settings are used by password reset and verification emails.
 - Test registration, blocked login before verification, successful verification, expired/used links, and resend throttling. If email is not configured, new users cannot complete verification.
 
-## 7. Automated checks
+## 7. Two-factor authentication
+- Back up each database, then apply the app's `migration-two-factor-auth.sql`; fresh installs use the updated `schema.sql`.
+- Generate a unique 32-byte encryption key per environment with `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'` and store it as `TWO_FACTOR_ENCRYPTION_KEY` in the server environment. Never commit this key.
+- Back up the encryption key in a secure secrets manager. Losing it makes existing encrypted authenticator secrets unreadable.
+- Users can enroll from the `Two-factor authentication` link after signing in. Test enrollment, valid and invalid codes, challenge expiry, attempt limits, and disabling with both password and current code.
+- 2FA is optional per user; users who enable it must complete an authenticator challenge at each login.
+
+## 8. Automated checks
 GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL integration tests, and HTTP security checks for both applications. A successful workflow is useful evidence, but it does not replace manual deployment testing or a security review.
 
-## 8. Smoke test after deployment
+## 9. Smoke test after deployment
 1. Open the application over HTTPS.
 2. Register a staff account and verify that it receives only the staff role.
 3. Sign in and verify that the dashboard loads.
