@@ -49,3 +49,17 @@ jobs:
           DB_USER: root
           DB_PASS: root
         run: php inventory-management/tests/database_integration_test.php
+      - name: Test student management HTTP security
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: student_management
+          DB_USER: root
+          DB_PASS: root
+        run: bash tests/http_security_test.sh student-management/public 8081
+      - name: Test inventory management HTTP security
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: inventory_management
+          DB_USER: root
+          DB_PASS: root
+        run: bash tests/http_security_test.sh inventory-management/public 8082
