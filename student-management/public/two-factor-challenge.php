@@ -3,6 +3,7 @@ declare(strict_types=1);
 session_start();
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/two_factor.php';
+require_once __DIR__ . '/../config/account_notifications.php';
 $pdo = database();
 if (empty($_SESSION['pending_2fa_user_id'])) { header('Location: index.php', true, 303); exit; }
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -27,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['user_id'] = (int)$user['id'];
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['user_role'] = $user['role'];
+        account_notification_send($pdo, (int)$user['id'], 'new_login', 'Source IP: ' . (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown') . ' (authenticator verified)');
         unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_at'], $_SESSION['pending_2fa_attempts']);
         header('Location: index.php', true, 303); exit;
     }
