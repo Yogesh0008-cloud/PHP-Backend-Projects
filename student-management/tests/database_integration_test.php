@@ -16,7 +16,7 @@ try {
     $staffEmail = "staff-{$suffix}@example.test";
     $pdo->prepare("INSERT INTO users(email,password_hash,role) VALUES(?,?,'admin'),(?,?,'staff')")
         ->execute([$adminEmail, password_hash('TestPass123!', PASSWORD_DEFAULT), $staffEmail, password_hash('TestPass123!', PASSWORD_DEFAULT)]);
-    $ids = $pdo->prepare('SELECT id,email,role FROM users WHERE email IN (?,?)');
+    $ids = $pdo->prepare('SELECT email,id,role FROM users WHERE email IN (?,?)');
     $ids->execute([$adminEmail,$staffEmail]);
     $users = $ids->fetchAll(PDO::FETCH_UNIQUE);
     $adminId = (int)$users[$adminEmail]['id'];
