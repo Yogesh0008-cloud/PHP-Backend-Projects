@@ -1,18 +1,18 @@
 # PHP Backend Projects
 
-A portfolio repository containing two independent Core PHP and MySQL applications.
+A collection of two independent Core PHP and MySQL backend applications.
 
 ## Projects
+- [Student Management System](student-management/README.md) — student records, authentication, admin/staff roles and per-user access.
+- [Inventory Management System](inventory-management/README.md) — product management, stock movements, low-stock alerts and role-based access.
 
-- **Student Management System:** student record CRUD, server-side validation, duplicate-email protection, CSRF tokens and PDO prepared statements.
-- **Inventory Management System:** product CRUD, stock-in/stock-out transactions, low-stock monitoring and stock movement history.
+## Technology
+PHP 8+, MySQL 8+, PDO, HTML, CSS, GitHub Actions.
 
-## Requirements
+## Security and testing
+Both applications use password hashing, prepared statements, CSRF tokens, output escaping, server-side authorization and per-user data ownership. Automated checks include PHP syntax, authentication helpers, MySQL integration and HTTP security tests.
 
-PHP 8.1+, MySQL 8+, PDO MySQL and mbstring extensions.
+## Getting started
+Open the README inside the project you want to run. Each application has its own database schema and setup steps.
 
-## Setup
-
-Each project contains its own README, SQL schema, database configuration and public entry point. Set DB_HOST, DB_NAME, DB_USER and DB_PASS environment variables, import the matching schema.sql, and serve that project's public/ folder as the web root.
-
-GitHub Actions runs PHP syntax checks. This checks syntax only; browser testing and database integration tests are still required. These are portfolio learning projects, not production-ready applications.
+Before deployment, read the [Deployment and Security Checklist](DEPLOYMENT.md).

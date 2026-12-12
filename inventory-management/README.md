@@ -23,13 +23,13 @@ Core PHP + MySQL product and stock tracking application with authentication and 
 ## Existing database migration
 Back up your database first, then run migration-user-ownership.sql. Existing products and stock movement rows are assigned NULL creator because their original creators cannot be determined. Admins can still view these legacy rows; staff will see only products they create after ownership tracking is enabled.
 
-## Notes
-- SKU uniqueness is global across the products table.
-- Admin edit/delete permissions remain server-side enforced.
-- Use fictional data while learning. GitHub Actions performs PHP syntax checks only; it does not test MySQL integration or browser workflows.
-
 ## Search, filters and pagination
 - Search products by SKU or product name.
 - Filter products and recent stock movements by creation date (From/To).
 - Product results show 10 records per page, retaining active filters when navigating.
 - Staff ownership restrictions remain active; admins can search all products.
+
+## Tests
+GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL database integration tests, and HTTP security tests. Run the workflow on your branch and review its result before merging.
+
+For deployment hardening, HTTPS, backups and a post-deployment smoke test, see the repository's [Deployment and Security Checklist](../DEPLOYMENT.md).

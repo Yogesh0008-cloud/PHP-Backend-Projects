@@ -1,0 +1,41 @@
+# Deployment and Security Checklist
+
+Use this checklist before exposing either application to the public internet.
+
+## 1. Server configuration
+- Use a supported PHP 8.x release and MySQL 8.x.
+- Enable PDO MySQL and mbstring.
+- Set the web server document root to the selected project's `public/` directory. Do not expose `config/`, SQL files, tests, or migration scripts over HTTP.
+- Configure `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` as server environment variables. Never commit production credentials.
+- Use a dedicated MySQL account with access only to the application's database; do not use the MySQL root account.
+
+## 2. HTTPS and PHP sessions
+- Serve the application only over HTTPS.
+- Configure PHP session cookies with `Secure`, `HttpOnly`, and `SameSite=Lax`.
+- Keep PHP error display disabled in production and send errors to protected server logs.
+- Keep PHP and MySQL patched and remove unused sample files from the public web root.
+
+## 3. Database setup
+- Back up an existing database before running any migration.
+- For a new installation, import the selected project's `schema.sql`.
+- For an existing installation, apply that project's migration scripts in order and verify the resulting tables before deployment.
+- Promote the first administrator using a trusted database account. Do not expose role promotion as a public registration option.
+- Create and test a backup schedule. Periodically test restoring a backup to a separate database.
+
+## 4. Application security
+- Use strong, unique passwords for administrator accounts.
+- Restrict database credentials and server file permissions.
+- Use fictional or anonymized data in development and test environments.
+- Review access logs and database backups as sensitive information.
+- Do not treat this learning project as a compliance-certified or independently penetration-tested system.
+
+## 5. Automated checks
+GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL integration tests, and HTTP security checks for both applications. A successful workflow is useful evidence, but it does not replace manual deployment testing or a security review.
+
+## 6. Smoke test after deployment
+1. Open the application over HTTPS.
+2. Register a staff account and verify that it receives only the staff role.
+3. Sign in and verify that the dashboard loads.
+4. Verify staff cannot open administrator-only pages or modify another user's records.
+5. Verify logout ends the session.
+6. Review server logs for PHP warnings, database errors, or exposed secrets.
