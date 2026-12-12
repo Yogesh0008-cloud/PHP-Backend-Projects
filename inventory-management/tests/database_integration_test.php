@@ -16,7 +16,7 @@ try {
     $staffEmail = "staff-{$suffix}@example.test";
     $pdo->prepare("INSERT INTO users(email,password_hash,role) VALUES(?,?,'admin'),(?,?,'staff')")
         ->execute([$adminEmail, password_hash('TestPass123!', PASSWORD_DEFAULT), $staffEmail, password_hash('TestPass123!', PASSWORD_DEFAULT)]);
-    $q=$pdo->prepare('SELECT id,email,role FROM users WHERE email IN (?,?)');$q->execute([$adminEmail,$staffEmail]);
+    $q=$pdo->prepare('SELECT email,id,role FROM users WHERE email IN (?,?)');$q->execute([$adminEmail,$staffEmail]);
     $users=$q->fetchAll(PDO::FETCH_UNIQUE);
     $adminId=(int)$users[$adminEmail]['id'];$staffId=(int)$users[$staffEmail]['id'];
     expect($users[$adminEmail]['role']==='admin' && $users[$staffEmail]['role']==='staff', 'Admin and staff users are stored with expected roles.');
