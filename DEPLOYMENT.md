@@ -48,13 +48,19 @@ Use this checklist before exposing either application to the public internet.
 - Users can enroll from the `Two-factor authentication` link after signing in. Test enrollment, valid and invalid codes, challenge expiry, attempt limits, and disabling with both password and current code.
 - 2FA is optional per user; users who enable it must complete an authenticator challenge at each login.
 
-## 8. Automated checks
+## 9. Automated checks
 GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL integration tests, and HTTP security checks for both applications. A successful workflow is useful evidence, but it does not replace manual deployment testing or a security review.
 
-## 9. Smoke test after deployment
+## 10. Smoke test after deployment
 1. Open the application over HTTPS.
 2. Register a staff account and verify that it receives only the staff role.
 3. Sign in and verify that the dashboard loads.
 4. Verify staff cannot open administrator-only pages or modify another user's records.
 5. Verify logout ends the session.
 6. Review server logs for PHP warnings, database errors, or exposed secrets.
+
+## 8. Account security email notifications
+- Alerts are sent after successful sign-in (including successful authenticator challenges), password resets, and enabling or disabling two-factor authentication.
+- Notifications use APP_BASE_URL, RESET_FROM_EMAIL, and the configured PHP mail transport/SMTP relay.
+- Alerts include the event and UTC timestamp, plus source IP for sign-ins. They never include passwords, reset tokens, or authenticator secrets.
+- If delivery fails, the failure is logged; the account action is not rolled back.
