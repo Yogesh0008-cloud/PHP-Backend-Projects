@@ -4,7 +4,10 @@ session_start();
 require_once __DIR__ . '/../config/database.php';
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 function e(string $v): string { return htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
-$pdo = database(); $message = '';
+$pdo = database();
+require_once __DIR__ . '/../config/auth.php';
+require_login($pdo);
+$message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? ''))) { http_response_code(403); exit('Invalid CSRF token'); }
     $action = $_POST['action'] ?? 'create';
