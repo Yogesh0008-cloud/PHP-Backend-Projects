@@ -9,9 +9,20 @@ if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? ''))) { http_response_code(403); exit('Invalid CSRF token'); }
+    $pendingUserId = (int)$_SESSION['pending_2fa_user_id'];
+    $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 0, 45);
+    $pdo->exec('DELETE FROM two_factor_attempts WHERE attempted_at < (NOW() - INTERVAL 1 DAY)');
+    $attempts = $pdo->prepare('SELECT COUNT(*) FROM two_factor_attempts WHERE user_id = ? AND ip_address = ? AND attempted_at >= (NOW() - INTERVAL 15 MINUTE)');
+    $attempts->execute([$pendingUserId, $ip]);
+    if ((int)$attempts->fetchColumn() >= 5) {
+        unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_at'], $_SESSION['pending_2fa_attempts']);
+        http_response_code(429);
+        exit('Too many authenticator attempts. Please sign in again later.');
+    }
     $q = $pdo->prepare('SELECT id, email, role, two_factor_enabled, two_factor_secret FROM users WHERE id = ?');
-    $q->execute([(int)$_SESSION['pending_2fa_user_id']]); $user = $q->fetch();
+    $q->execute([$pendingUserId]); $user = $q->fetch();
     if ($user && (int)$user['two_factor_enabled'] === 1 && totp_verify(totp_decrypt_secret($user['two_factor_secret']), (string)($_POST['code'] ?? ''))) {
+        $pdo->prepare('DELETE FROM two_factor_attempts WHERE user_id = ? AND ip_address = ?')->execute([$pendingUserId, $ip]);
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int)$user['id'];
         $_SESSION['user_email'] = $user['email'];
@@ -19,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_at'], $_SESSION['pending_2fa_attempts']);
         header('Location: index.php', true, 303); exit;
     }
+    $pdo->prepare('INSERT INTO two_factor_attempts (user_id, ip_address) VALUES (?, ?)')->execute([$pendingUserId, $ip]);
     $_SESSION['pending_2fa_attempts'] = (int)($_SESSION['pending_2fa_attempts'] ?? 0) + 1;
     if ($_SESSION['pending_2fa_attempts'] >= 5) {
         unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_at'], $_SESSION['pending_2fa_attempts']);
