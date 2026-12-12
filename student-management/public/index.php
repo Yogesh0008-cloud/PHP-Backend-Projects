@@ -7,6 +7,8 @@ function e(string $v): string { return htmlspecialchars($v, ENT_QUOTES | ENT_SUB
 $pdo = database();
 require_once __DIR__ . '/../config/auth.php';
 require_login($pdo);
+$isAdmin = ($_SESSION['user_role'] ?? 'staff') === 'admin';
+$userId = (int)$_SESSION['user_id'];
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? ''))) { http_response_code(403); exit('Invalid CSRF token'); }
@@ -24,23 +26,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $q = $pdo->prepare('UPDATE students SET full_name=?, email=?, phone=? WHERE id=?');
             $q->execute([$name,$email,$phone ?: null,(int)$_POST['id']]);
         } else {
-            $q = $pdo->prepare('INSERT INTO students(full_name,email,phone) VALUES(?,?,?)');
-            try { $q->execute([$name,$email,$phone ?: null]); } catch (PDOException $ex) { $message = $ex->getCode()==='23000' ? 'Email already exists.' : 'Database error.'; }
+            $q = $pdo->prepare('INSERT INTO students(full_name,email,phone,created_by) VALUES(?,?,?,?)');
+            try { $q->execute([$name,$email,$phone ?: null,$userId]); } catch (PDOException $ex) { $message = $ex->getCode()==='23000' ? 'Email already exists.' : 'Database error.'; }
         }
     }
     if ($message === '') { header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit; }
 }
 $edit = null;
-if (isset($_GET['edit'])) { $q=$pdo->prepare('SELECT * FROM students WHERE id=?'); $q->execute([(int)$_GET['edit']]); $edit=$q->fetch() ?: null; }
-$rows=$pdo->query('SELECT * FROM students ORDER BY id DESC')->fetchAll();
+if (isset($_GET['edit'])) {
+    if (!$isAdmin) { http_response_code(403); exit('Only administrators can edit student records.'); }
+    $q=$pdo->prepare('SELECT * FROM students WHERE id=?'); $q->execute([(int)$_GET['edit']]); $edit=$q->fetch() ?: null;
+}
+if ($isAdmin) {
+    $rows=$pdo->query('SELECT s.*, u.email AS creator_email FROM students s LEFT JOIN users u ON u.id=s.created_by ORDER BY s.id DESC')->fetchAll();
+} else {
+    $q=$pdo->prepare('SELECT s.*, u.email AS creator_email FROM students s LEFT JOIN users u ON u.id=s.created_by WHERE s.created_by=? ORDER BY s.id DESC');
+    $q->execute([$userId]); $rows=$q->fetchAll();
+}
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Management</title>
-<style>body{font:16px system-ui;max-width:900px;margin:30px auto;padding:0 16px}input,button{padding:9px;margin:4px}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ddd}button{cursor:pointer}</style>
+<style>body{font:16px system-ui;max-width:1000px;margin:30px auto;padding:0 16px}input,button{padding:9px;margin:4px}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ddd}button{cursor:pointer}</style>
 <h1>Student Management System</h1><p><?=e($message)?></p>
+<p><?= $isAdmin ? 'Administrator: viewing all student records.' : 'Staff: viewing only records you created.' ?></p>
 <form method="post"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="<?=$edit?'update':'create'?>"><?php if($edit):?><input type="hidden" name="id" value="<?=(int)$edit['id']?>"><?php endif;?>
 <input name="full_name" placeholder="Full name" maxlength="120" required value="<?=e((string)($edit['full_name']??''))?>">
 <input type="email" name="email" placeholder="Email" required value="<?=e((string)($edit['email']??''))?>">
 <input name="phone" placeholder="Phone" maxlength="30" value="<?=e((string)($edit['phone']??''))?>"><button><?= $edit?'Update':'Add student' ?></button></form>
-<table><tr><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr>
-<?php foreach($rows as $r):?><tr><td><?=e($r['full_name'])?></td><td><?=e($r['email'])?></td><td><?=e((string)$r['phone'])?></td><td><a href="?edit=<?=(int)$r['id']?>">Edit</a>
-<form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button>Delete</button></form></td></tr><?php endforeach;?></table>
+<table><tr><th>Name</th><th>Email</th><th>Phone</th><th>Created by</th><?php if($isAdmin):?><th>Actions</th><?php endif;?></tr>
+<?php foreach($rows as $r):?><tr><td><?=e($r['full_name'])?></td><td><?=e($r['email'])?></td><td><?=e((string)$r['phone'])?></td><td><?=e((string)($r['creator_email'] ?? 'Legacy record'))?></td><?php if($isAdmin):?><td><a href="?edit=<?=(int)$r['id']?>">Edit</a>
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e($_SESSION['csrf'])?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button>Delete</button></form></td><?php endif;?></tr><?php endforeach;?></table>
