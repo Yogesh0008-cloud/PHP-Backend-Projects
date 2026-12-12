@@ -3,6 +3,7 @@ declare(strict_types=1);
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 require_once __DIR__ . '/email_verification.php';
+require_once __DIR__ . '/two_factor.php';
 function auth_e(string $v): string { return htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function require_role(string $role): void {
     if (($_SESSION['user_role'] ?? 'staff') !== $role) {
@@ -49,6 +50,11 @@ function require_login(PDO $pdo): void {
                     $clear = $pdo->prepare('DELETE FROM login_attempts WHERE email = ? AND ip_address = ?');
                     $clear->execute([$email, $ip]);
                     session_regenerate_id(true);
+                    if ((int)($user['two_factor_enabled'] ?? 0) === 1) {
+                        $_SESSION['pending_2fa_user_id'] = (int)$user['id'];
+                        $_SESSION['pending_2fa_at'] = time();
+                        header('Location: two-factor-challenge.php', true, 303); exit;
+                    }
                     $_SESSION['user_id'] = (int)$user['id'];
                     $_SESSION['user_email'] = $user['email'];
                     $_SESSION['user_role'] = $user['role'];
@@ -74,11 +80,13 @@ function require_login(PDO $pdo): void {
         session_destroy();
         header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit;
     }
+    if (empty($_SESSION['user_id']) && !empty($_SESSION['pending_2fa_user_id'])) { header('Location: two-factor-challenge.php', true, 303); exit; }
     if (empty($_SESSION['user_id'])) {
         echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Account access</title><style>body{font:16px system-ui;max-width:440px;margin:60px auto;padding:0 16px}input,button{display:block;width:100%;box-sizing:border-box;padding:11px;margin:10px 0}section{border:1px solid #ddd;border-radius:10px;padding:20px}.error{color:#a11}</style><h1>Project account</h1><p class="error">'.auth_e($error).'</p><section><h2>Login</h2><form method="post"><input type="hidden" name="csrf" value="'.auth_e($_SESSION['csrf']).'"><input type="hidden" name="auth_action" value="login"><input type="email" name="email" placeholder="Email" required><input type="password" name="password" minlength="8" maxlength="200" placeholder="Password" required><button>Login</button></form><h2>Create staff account</h2><form method="post"><input type="hidden" name="csrf" value="'.auth_e($_SESSION['csrf']).'"><input type="hidden" name="auth_action" value="register"><input type="email" name="email" placeholder="Email" required><input type="password" name="password" minlength="8" maxlength="200" placeholder="Password (8+ characters)" required><button>Register as staff</button></form><p><a href="password-reset.php">Forgot your password?</a> | <a href="resend-verification.php">Resend verification email</a></p></section></html>';
         exit;
     }
     echo '<p>Signed in as '.auth_e((string)$_SESSION['user_email']).' ('.auth_e((string)$_SESSION['user_role']).')';
+    echo ' | <a href="two-factor.php">Two-factor authentication</a>';
     if (($_SESSION['user_role'] ?? '') === 'admin') echo ' | <a href="admin-dashboard.php">Admin Dashboard</a>';
     echo ' <form method="post" style="display:inline"><input type="hidden" name="csrf" value="'.auth_e($_SESSION['csrf']).'"><input type="hidden" name="auth_action" value="logout"><button>Logout</button></form></p>';
 }
