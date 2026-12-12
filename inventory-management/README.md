@@ -29,6 +29,12 @@ Back up your database first, then run migration-user-ownership.sql. Existing pro
 - Product results show 10 records per page, retaining active filters when navigating.
 - Staff ownership restrictions remain active; admins can search all products.
 
+## Password reset
+- Apply `migration-password-reset.sql` to an existing database; new installations include the table in `schema.sql`.
+- Set `APP_BASE_URL` to the public URL of this app's `public/` directory and `RESET_FROM_EMAIL` to a verified sender address.
+- Configure the server's PHP mail transport before enabling password reset in production. Requests always show a generic response; unknown accounts are not disclosed.
+- Reset tokens are random, stored only as SHA-256 hashes, expire after 30 minutes, and are single-use. Requests are limited to three per email/IP pair per hour.
+
 ## Tests
 GitHub Actions runs PHP syntax checks, authentication helper tests, MySQL database integration tests, and HTTP security tests. Run the workflow on your branch and review its result before merging.
 
