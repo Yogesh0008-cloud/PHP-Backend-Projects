@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
  password_hash VARCHAR(255) NOT NULL,
  role ENUM('admin','staff') NOT NULL DEFAULT 'staff',
  email_verified_at DATETIME NULL,
+ two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0,
+ two_factor_secret TEXT NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
