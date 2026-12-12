@@ -28,6 +28,13 @@ Back up your database first, then run migration-user-ownership.sql. Existing stu
 - Results show 10 records per page, retaining active filters when navigating.
 - Staff ownership restrictions remain active; admins can search all records.
 
+## Email verification
+- New registrations create staff accounts that cannot sign in until their email address is verified.
+- Verification links use random tokens; only SHA-256 token hashes are stored. Links expire after 24 hours and are single-use.
+- Users can request another link from `resend-verification.php`; requests are limited to three per email/IP pair per hour and responses do not reveal whether an account exists.
+- For an existing database, back it up and run `migration-email-verification.sql`. Existing accounts are marked verified by the migration so current users keep access.
+- For a new database, import the updated `schema.sql`.
+
 ## Password reset
 - Apply `migration-password-reset.sql` to an existing database; new installations include the table in `schema.sql`.
 - Set `APP_BASE_URL` to the public URL of this app's `public/` directory and `RESET_FROM_EMAIL` to a verified sender address.

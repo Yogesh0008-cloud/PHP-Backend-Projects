@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
  email VARCHAR(190) NOT NULL UNIQUE,
  password_hash VARCHAR(255) NOT NULL,
  role ENUM('admin','staff') NOT NULL DEFAULT 'staff',
+ email_verified_at DATETIME NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -53,4 +54,17 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
  INDEX idx_password_reset_request_limit (email, requested_ip, created_at),
  INDEX idx_password_reset_user (user_id, used_at),
  CONSTRAINT fk_password_reset_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NOT NULL,
+ email VARCHAR(190) NOT NULL,
+ token_hash CHAR(64) NOT NULL UNIQUE,
+ requested_ip VARCHAR(45) NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ expires_at DATETIME NOT NULL,
+ used_at DATETIME NULL,
+ INDEX idx_email_verification_limit (email, requested_ip, created_at),
+ INDEX idx_email_verification_user (user_id, used_at),
+ CONSTRAINT fk_email_verification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );

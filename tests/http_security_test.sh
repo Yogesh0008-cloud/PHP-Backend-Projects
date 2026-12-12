@@ -47,9 +47,33 @@ password="TestPass123!"
 
 register_status="$(curl -sS -o "${TMP_DIR}/register.html" -w '%{http_code}' -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" -L "${BASE_URL}/index.php" --data-urlencode "csrf=${csrf}" --data-urlencode 'auth_action=register' --data-urlencode "email=${email}" --data-urlencode "password=${password}")"
 expect_status 200 "${register_status}" "Staff registration"
-grep -q 'Signed in as' "${TMP_DIR}/register.html" || fail "Registration did not create an authenticated session."
+grep -q 'Check your email for a verification link' "${TMP_DIR}/register.html" || fail "Registration did not ask the user to verify their email."
+
+unverified_csrf="$(get_csrf "$(cat "${TMP_DIR}/register.html")")"
+unverified_status="$(curl -sS -o "${TMP_DIR}/unverified-login.html" -w '%{http_code}' -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" "${BASE_URL}/index.php" --data-urlencode "csrf=${unverified_csrf}" --data-urlencode 'auth_action=login' --data-urlencode "email=${email}" --data-urlencode "password=${password}")"
+expect_status 200 "${unverified_status}" "Unverified account login response"
+grep -q 'Please verify your email address' "${TMP_DIR}/unverified-login.html" || fail "Unverified account was not blocked from login."
+
+# CI has no real mail transport. Mark this test account verified directly so
+# the remaining protected-route checks can exercise an authenticated session.
+php -r '
+$pdo = new PDO(
+    "mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
+    getenv("DB_USER"),
+    getenv("DB_PASS"),
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+);
+$q = $pdo->prepare("UPDATE users SET email_verified_at = NOW() WHERE email = ?");
+$q->execute([$argv[1]]);
+' "${email}"
 
 csrf="$(get_csrf "$(cat "${TMP_DIR}/register.html")")"
+[[ -n "${csrf}" ]] || fail "Could not read registration CSRF token."
+login_status="$(curl -sS -o "${TMP_DIR}/verified-login.html" -w '%{http_code}' -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" -L "${BASE_URL}/index.php" --data-urlencode "csrf=${csrf}" --data-urlencode 'auth_action=login' --data-urlencode "email=${email}" --data-urlencode "password=${password}")"
+expect_status 200 "${login_status}" "Verified account login"
+grep -q 'Signed in as' "${TMP_DIR}/verified-login.html" || fail "Verified account could not sign in."
+
+csrf="$(get_csrf "$(cat "${TMP_DIR}/verified-login.html")")"
 [[ -n "${csrf}" ]] || fail "Could not read authenticated CSRF token."
 
 status="$(curl -sS -o /dev/null -w '%{http_code}' -b "${COOKIE_JAR}" -X POST "${BASE_URL}/index.php" --data-urlencode 'action=create' --data-urlencode 'full_name=CSRF Attack' --data-urlencode 'email=csrf@example.test')"
