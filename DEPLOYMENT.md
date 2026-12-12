@@ -39,7 +39,7 @@ Use this checklist before exposing either application to the public internet.
 - Back up existing databases, then apply each app's `migration-email-verification.sql`. Existing accounts are marked verified to preserve access; new registrations must verify before login.
 - Fresh installations use the updated `schema.sql` files.
 - Configure `APP_BASE_URL` to each app's HTTPS `public/` URL and configure `RESET_FROM_EMAIL` plus the hosting provider's PHP mail transport/SMTP relay. The same settings are used by password reset and verification emails.
-- Test registration, blocked login before verification, successful verification, expired/used links, and resend throttling. If email is not configured, new users cannot complete verification.
+- Test registration, blocked login before verification, opening a verification link without confirming (must not activate the account), explicit confirmation by POST with CSRF protection, expired/used links, and resend throttling. Email scanners that only follow GET links cannot activate accounts. If email is not configured, new users cannot complete verification.
 
 ## 7. Two-factor authentication
 - Back up each database, then apply the app's `migration-two-factor-auth.sql`; fresh installs use the updated `schema.sql`.

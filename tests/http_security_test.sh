@@ -54,8 +54,42 @@ unverified_status="$(curl -sS -o "${TMP_DIR}/unverified-login.html" -w '%{http_c
 expect_status 200 "${unverified_status}" "Unverified account login response"
 grep -q 'Please verify your email address' "${TMP_DIR}/unverified-login.html" || fail "Unverified account was not blocked from login."
 
-# CI has no real mail transport. Mark this test account verified directly so
-# the remaining protected-route checks can exercise an authenticated session.
+# Simulate a delivered verification link. Merely opening it must not activate the account.
+verification_token="$(php -r 'echo bin2hex(random_bytes(32));')"
+php -r '
+$pdo = new PDO(
+    "mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
+    getenv("DB_USER"),
+    getenv("DB_PASS"),
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+);
+$user = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+$user->execute([$argv[1]]);
+$userId = (int)$user->fetchColumn();
+$token = $pdo->prepare("INSERT INTO email_verification_tokens (user_id, email, token_hash, requested_ip, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))");
+$token->execute([$userId, $argv[1], hash("sha256", $argv[2]), "127.0.0.1"]);
+' "${email}" "${verification_token}"
+
+verify_page="$(curl -fsS -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" "${BASE_URL}/verify-email.php?token=${verification_token}")"
+grep -q 'Confirm email address' <<<"${verify_page}" || fail "GET verification page did not show an explicit confirmation form."
+still_unverified="$(php -r '
+$pdo = new PDO("mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME"), getenv("DB_USER"), getenv("DB_PASS"));
+$q = $pdo->prepare("SELECT email_verified_at IS NULL FROM users WHERE email = ?");
+$q->execute([$argv[1]]);
+echo (int)$q->fetchColumn();
+' "${email}")"
+[[ "${still_unverified}" == "1" ]] || fail "Opening the verification link activated the account without confirmation."
+
+verify_csrf="$(get_csrf "${verify_page}")"
+[[ -n "${verify_csrf}" ]] || fail "Could not read verification confirmation CSRF token."
+verify_bad_status="$(curl -sS -o /dev/null -w '%{http_code}' -b "${COOKIE_JAR}" -X POST "${BASE_URL}/verify-email.php" --data-urlencode 'action=verify' --data-urlencode "token=${verification_token}")"
+expect_status 403 "${verify_bad_status}" "Verification confirmation without CSRF token"
+
+verify_status="$(curl -sS -o "${TMP_DIR}/verified-email.html" -w '%{http_code}' -c "${COOKIE_JAR}" -b "${COOKIE_JAR}" -X POST "${BASE_URL}/verify-email.php" --data-urlencode "csrf=${verify_csrf}" --data-urlencode 'action=verify' --data-urlencode "token=${verification_token}")"
+expect_status 200 "${verify_status}" "Email verification confirmation"
+grep -q 'Your email address is verified' "${TMP_DIR}/verified-email.html" || fail "Explicit confirmation did not verify the email."
+
+# The account is now verified and can be used for authenticated-route checks.
 php -r '
 $pdo = new PDO(
     "mysql:host=" . getenv("DB_HOST") . ";dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
