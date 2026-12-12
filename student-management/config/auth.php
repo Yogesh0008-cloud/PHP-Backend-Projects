@@ -34,16 +34,28 @@ function require_login(PDO $pdo): void {
                 $error = $e->getCode() === '23000' ? 'An account with this email already exists.' : 'Registration failed. Check the users table migration.';
             }
         } elseif ($action === 'login') {
-            $q = $pdo->prepare('SELECT id, email, password_hash, role FROM users WHERE email = ?');
-            $q->execute([$email]); $user = $q->fetch();
-            if ($user && password_verify($password, $user['password_hash'])) {
-                session_regenerate_id(true);
-                $_SESSION['user_id'] = (int)$user['id'];
-                $_SESSION['user_email'] = $user['email'];
-                $_SESSION['user_role'] = $user['role'];
-                header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit;
+            $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 0, 45);
+            $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL 1 DAY)');
+            $limit = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE email = ? AND ip_address = ? AND attempted_at >= (NOW() - INTERVAL 15 MINUTE)');
+            $limit->execute([$email, $ip]);
+            if ((int)$limit->fetchColumn() >= 5) {
+                $error = 'Too many failed login attempts. Please try again after 15 minutes.';
+            } else {
+                $q = $pdo->prepare('SELECT id, email, password_hash, role FROM users WHERE email = ?');
+                $q->execute([$email]); $user = $q->fetch();
+                if ($user && password_verify($password, $user['password_hash'])) {
+                    $clear = $pdo->prepare('DELETE FROM login_attempts WHERE email = ? AND ip_address = ?');
+                    $clear->execute([$email, $ip]);
+                    session_regenerate_id(true);
+                    $_SESSION['user_id'] = (int)$user['id'];
+                    $_SESSION['user_email'] = $user['email'];
+                    $_SESSION['user_role'] = $user['role'];
+                    header('Location: '.$_SERVER['PHP_SELF'], true, 303); exit;
+                }
+                $record = $pdo->prepare('INSERT INTO login_attempts (email, ip_address) VALUES (?, ?)');
+                $record->execute([$email, $ip]);
+                $error = 'Incorrect email or password.';
             }
-            $error = 'Incorrect email or password.';
         }
     }
     if (isset($_POST['auth_action']) && $_POST['auth_action'] === 'logout') {
